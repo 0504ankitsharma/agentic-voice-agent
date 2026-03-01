@@ -1,0 +1,32 @@
+{
+  "family": "voice-scheduler",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "containerDefinitions": [
+    {
+      "name": "scheduler",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/voice-scheduler:latest",
+      "essential": true,
+      "environment": [
+        {"name": "ENV", "value": "prod"},
+        {"name": "LOG_LEVEL", "value": "INFO"},
+        {"name": "DIALER_BASE_URL", "value": "http://dialer.internal:8001"},
+        {"name": "SCHEDULER_POLL_SECONDS", "value": "15"}
+      ],
+      "secrets": [
+        {"name": "POSTGRES_DSN_SYNC", "valueFrom": "arn:aws:secretsmanager:...:postgres_sync_dsn"},
+        {"name": "REDIS_URL", "valueFrom": "arn:aws:secretsmanager:...:redis_url"}
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/voice-scheduler",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "scheduler"
+        }
+      }
+    }
+  ]
+}

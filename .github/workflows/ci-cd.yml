@@ -1,0 +1,96 @@
+name: ci-cd
+
+on:
+  pull_request:
+    branches: ["*"]
+  push:
+    branches: ["main"]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r services/orchestrator/requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Tests
+        run: pytest -q
+
+  build-push-deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: lint-test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - name: orchestrator
+            context: ./services/orchestrator
+            ecr_repo: voice-orchestrator
+          - name: dialer
+            context: ./services/dialer
+            ecr_repo: voice-dialer
+          - name: scheduler
+            context: ./services/scheduler
+            ecr_repo: voice-scheduler
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.service.context }}
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/${{ matrix.service.ecr_repo }}:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/${{ matrix.service.ecr_repo }}:latest
+
+      - name: Force new ECS deployment
+        env:
+          ECS_SERVICE_ORCHESTRATOR: ${{ vars.ECS_SERVICE_ORCHESTRATOR }}
+          ECS_SERVICE_DIALER: ${{ vars.ECS_SERVICE_DIALER }}
+          ECS_SERVICE_SCHEDULER: ${{ vars.ECS_SERVICE_SCHEDULER }}
+        run: |
+          case "${{ matrix.service.name }}" in
+            orchestrator) ECS_SERVICE="$ECS_SERVICE_ORCHESTRATOR" ;;
+            dialer) ECS_SERVICE="$ECS_SERVICE_DIALER" ;;
+            scheduler) ECS_SERVICE="$ECS_SERVICE_SCHEDULER" ;;
+            *) echo "Unknown service"; exit 1 ;;
+          esac
+
+          aws ecs update-service \
+            --cluster "${{ vars.ECS_CLUSTER }}" \
+            --service "$ECS_SERVICE" \
+            --force-new-deployment \
+            --region "${{ env.AWS_REGION }}"

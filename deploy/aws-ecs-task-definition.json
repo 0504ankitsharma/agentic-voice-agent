@@ -1,0 +1,54 @@
+{
+  "family": "voice-debt-collector",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "1024",
+  "memory": "2048",
+  "containerDefinitions": [
+    {
+      "name": "orchestrator",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/voice-orchestrator:latest",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8000,
+          "hostPort": 8000,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {"name": "ENV", "value": "prod"},
+        {"name": "LOG_LEVEL", "value": "INFO"}
+      ],
+      "secrets": [
+        {"name": "GEMINI_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:gemini"},
+        {"name": "TWILIO_ACCOUNT_SID", "valueFrom": "arn:aws:secretsmanager:...:twilio_sid"},
+        {"name": "TWILIO_AUTH_TOKEN", "valueFrom": "arn:aws:secretsmanager:...:twilio_token"},
+        {"name": "TWILIO_PHONE_NUMBER", "valueFrom": "arn:aws:secretsmanager:...:twilio_phone"},
+        {"name": "TWILIO_WEBHOOK_BASE_URL", "valueFrom": "arn:aws:secretsmanager:...:webhook_url"},
+        {"name": "DEEPGRAM_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:deepgram"},
+        {"name": "DEEPGRAM_MODEL", "valueFrom": "arn:aws:secretsmanager:...:deepgram_model"},
+        {"name": "ELEVENLABS_API_KEY", "valueFrom": "arn:aws:secretsmanager:...:elevenlabs"},
+        {"name": "ELEVENLABS_MODEL_ID", "valueFrom": "arn:aws:secretsmanager:...:elevenlabs_model"},
+        {"name": "ELEVENLABS_DEFAULT_VOICE_ID", "valueFrom": "arn:aws:secretsmanager:...:elevenlabs_voice"},
+        {"name": "POSTGRES_DSN", "valueFrom": "arn:aws:secretsmanager:...:postgres_dsn"},
+        {"name": "REDIS_URL", "valueFrom": "arn:aws:secretsmanager:...:redis_url"}
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/voice-debt-collector",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "orchestrator"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 20
+      }
+    }
+  ]
+}

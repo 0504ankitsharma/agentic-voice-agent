@@ -1,0 +1,42 @@
+{
+  "family": "voice-dialer",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "512",
+  "memory": "1024",
+  "containerDefinitions": [
+    {
+      "name": "dialer",
+      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/voice-dialer:latest",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8001,
+          "hostPort": 8001,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {"name": "ENV", "value": "prod"},
+        {"name": "LOG_LEVEL", "value": "INFO"},
+        {"name": "ORCHESTRATOR_BASE_URL", "value": "http://orchestrator.internal:8000"}
+      ],
+      "secrets": [
+        {"name": "TWILIO_ACCOUNT_SID", "valueFrom": "arn:aws:secretsmanager:...:twilio_sid"},
+        {"name": "TWILIO_AUTH_TOKEN", "valueFrom": "arn:aws:secretsmanager:...:twilio_token"},
+        {"name": "TWILIO_PHONE_NUMBER", "valueFrom": "arn:aws:secretsmanager:...:twilio_phone"},
+        {"name": "TWILIO_WEBHOOK_BASE_URL", "valueFrom": "arn:aws:secretsmanager:...:webhook_url"},
+        {"name": "DIALER_PUBLIC_BASE_URL", "valueFrom": "arn:aws:secretsmanager:...:dialer_public_base_url"},
+        {"name": "POSTGRES_DSN_SYNC", "valueFrom": "arn:aws:secretsmanager:...:postgres_sync_dsn"}
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/voice-dialer",
+          "awslogs-region": "<REGION>",
+          "awslogs-stream-prefix": "dialer"
+        }
+      }
+    }
+  ]
+}
